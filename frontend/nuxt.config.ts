@@ -8,7 +8,12 @@ export default defineNuxtConfig({
   modules: ['shadcn-nuxt'],
   css: ['~/assets/css/tailwind.css'],
   runtimeConfig: {
-    public: { apiBase: 'http://localhost:3001' },
+    public: {
+      apiBase: 'http://localhost:3001',
+      // The publishable key is meant for the browser; it only grants what the database allows.
+      supabaseUrl: 'https://uhyrncrkrazeaotgpund.supabase.co',
+      supabaseKey: 'sb_publishable_ipcGYYwFAVEmodB1tc-jvA_ICOmYnQD',
+    },
   },
   vite: {
     plugins: [tailwindcss()],

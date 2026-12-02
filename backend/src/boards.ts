@@ -1,17 +1,41 @@
 import { Hono } from 'hono'
-import { deleteBoard, getBoard, insertBoard, insertObject, listBoards, listObjects, renameBoard } from './storage.js'
+import { signedInUser } from './auth.js'
+import { addMember, deleteBoard, findProfileByEmail, getBoard, insertBoard, insertObject, isMember, listBoardsOf, listObjects, renameBoard } from './storage.js'
 
 // REST routes for the boards and for the objects on one board.
 export const boards = new Hono()
 
-boards.get('/', async c => c.json(await listBoards()))
+// Only the boards the signed-in user is a member of.
+boards.get('/', async (c) => {
+  const user = await signedInUser(c)
+  if (!user) return c.json({ error: 'Not signed in' }, 401)
+  return c.json(await listBoardsOf(user.id))
+})
 
+// Whoever creates a board becomes its first member.
 boards.post('/', async (c) => {
+  const user = await signedInUser(c)
+  if (!user) return c.json({ error: 'Not signed in' }, 401)
   const { id, name } = await c.req.json()
   if (typeof id !== 'string' || typeof name !== 'string') return c.json({ error: 'Board needs an id and a name' }, 400)
   const board = await insertBoard({ id, name })
   if (!board) return c.json({ error: 'A board with this id already exists' }, 409)
-  return c.json(board, 201)
+  await addMember(board.id, user.id)
+  return c.json({ ...board, members: [user] }, 201)
+})
+
+// Members can add others by email; the other person must have signed in once already.
+boards.post('/:id/members', async (c) => {
+  const user = await signedInUser(c)
+  if (!user) return c.json({ error: 'Not signed in' }, 401)
+  const boardId = c.req.param('id')
+  if (!(await isMember(boardId, user.id))) return c.json({ error: 'Only members can add members' }, 403)
+  const { email } = await c.req.json()
+  if (typeof email !== 'string') return c.json({ error: 'Member needs an email' }, 400)
+  const profile = await findProfileByEmail(email.trim().toLowerCase())
+  if (!profile) return c.json({ error: 'Nobody with this email has signed in yet' }, 404)
+  await addMember(boardId, profile.id)
+  return c.json(profile, 201)
 })
 
 boards.get('/:id', async (c) => {

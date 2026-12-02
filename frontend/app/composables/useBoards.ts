@@ -1,9 +1,17 @@
-import type { Board } from '~/types/board'
+import type { Board, Member } from '~/types/board'
 
 // The list of boards for the overview. Every change goes through one of the functions below,
 // just like useBoard does for the objects on one board.
 export function useBoards() {
-  const api = $fetch.create({ baseURL: useRuntimeConfig().public.apiBase })
+  const { accessToken } = useAuth()
+  // Every request says who is asking, so the backend can answer with that person's boards.
+  const api = $fetch.create({
+    baseURL: useRuntimeConfig().public.apiBase,
+    async onRequest({ options }) {
+      const token = await accessToken()
+      if (token) options.headers.set('Authorization', `Bearer ${token}`)
+    },
+  })
   const boards = useState<Board[]>('boards', () => [])
 
   async function load() {
@@ -38,5 +46,13 @@ export function useBoards() {
     api(`/boards/${id}`, { method: 'DELETE' })
   }
 
-  return { boards: readonly(boards), load, getBoard, addBoard, renameBoard, removeBoard }
+  // Waits for the backend, because only it knows whether someone with this email exists.
+  async function addMember(boardId: string, email: string) {
+    const member = await api<Member>(`/boards/${boardId}/members`, { method: 'POST', body: { email } })
+    boards.value = boards.value.map(board => board.id === boardId && !board.members?.some(m => m.id === member.id)
+      ? { ...board, members: [...(board.members ?? []), member] }
+      : board)
+  }
+
+  return { boards: readonly(boards), load, getBoard, addBoard, renameBoard, removeBoard, addMember }
 }
