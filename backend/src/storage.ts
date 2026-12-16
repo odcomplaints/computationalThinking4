@@ -115,14 +115,15 @@ export async function insertObject(boardId: string, object: BoardObject) {
   return fromObjectRow(data)
 }
 
-export async function updateObject(id: string, { id: _ignored, ...changes }: Record<string, unknown>) {
-  const { data, error } = await supabase.from('objects').update(toRow(changes)).eq('id', id).select().maybeSingle()
+// boardId as well: an object can only be changed through the board it lies on.
+export async function updateObject(boardId: string, id: string, { id: _ignored, ...changes }: Record<string, unknown>) {
+  const { data, error } = await supabase.from('objects').update(toRow(changes)).eq('id', id).eq('board_id', boardId).select().maybeSingle()
   if (error) throw new Error(error.message)
   return data ? fromObjectRow(data) : undefined
 }
 
-export async function deleteObject(id: string) {
-  const { data, error } = await supabase.from('objects').delete().eq('id', id).select()
+export async function deleteObject(boardId: string, id: string) {
+  const { data, error } = await supabase.from('objects').delete().eq('id', id).eq('board_id', boardId).select()
   if (error) throw new Error(error.message)
   return data.length > 0
 }
@@ -131,11 +132,4 @@ export async function isMember(boardId: string, userId: string) {
   const { data, error } = await supabase.from('board_members').select('board_id').eq('board_id', boardId).eq('user_id', userId).maybeSingle()
   if (error) throw new Error(error.message)
   return data !== null
-}
-
-// Returns undefined if the object does not exist.
-export async function findBoardIdOfObject(objectId: string) {
-  const { data, error } = await supabase.from('objects').select('board_id').eq('id', objectId).maybeSingle()
-  if (error) throw new Error(error.message)
-  return data ? (data.board_id as string) : undefined
 }

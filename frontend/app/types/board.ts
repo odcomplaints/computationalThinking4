@@ -11,4 +11,6 @@ export interface Board {
   name: string
   createdAt: string
   members: Member[]
+  // Ids of the members who have the board open right now.
+  online: string[]
 }

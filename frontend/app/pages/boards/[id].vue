@@ -11,9 +11,10 @@ const VARIANTS: Record<BoardObject['type'], Component> = {
   'circle': CircleShape,
 }
 
-const { objects, load, addObject, resizeObject, updateText, updateStyle } = useBoard()
+const { objects, load, leave, addObject, resizeObject, updateText, updateStyle } = useBoard()
 const board = await useBoards().getBoard(useRoute().params.id as string)
 if (board) await load(board.id)
+onUnmounted(leave)
 
 // Local UI state of this user; it is not part of the shared board state.
 const scale = ref(1)
@@ -23,6 +24,30 @@ const editingId = ref<string | null>(null)
 
 const gesture = useObjectGesture(scale)
 useShortcuts(selectedId, editingId)
+
+// What this user does goes to the others: selection, view and cursor, all in canvas coordinates.
+const { followingId, followed, share, selectedBy } = usePresence()
+watch(selectedId, id => share({ selectedId: id }))
+watch([scale, offset], () => {
+  const x = (window.innerWidth / 2 - offset.value.x) / scale.value
+  const y = (window.innerHeight / 2 - offset.value.y) / scale.value
+  share({ view: { x, y, scale: scale.value } })
+}, { immediate: true })
+
+function onPointerMove(event: PointerEvent) {
+  share({ cursor: { x: (event.clientX - offset.value.x) / scale.value, y: (event.clientY - offset.value.y) / scale.value } })
+}
+
+// Following: put the followed person's view into the middle of this screen.
+// It ends by itself when they leave, because followed is then undefined.
+watch(() => followed.value?.view, (view) => {
+  if (!view) return
+  scale.value = view.scale
+  offset.value = { x: window.innerWidth / 2 - view.x * view.scale, y: window.innerHeight / 2 - view.y * view.scale }
+}, { immediate: true })
+watch(followed, (peer) => {
+  if (!peer) followingId.value = null
+})
 
 const selectedObject = computed(() => objects.value.find(object => object.id === selectedId.value))
 
@@ -35,7 +60,9 @@ const contextBarPosition = computed(() => {
   return { left: `${left}px`, top: `${top}px` }
 })
 
+// What someone else has selected is locked: it cannot be selected, moved or edited here.
 function onGrab(object: BoardObject, event: PointerEvent, mode: GestureMode) {
+  if (selectedBy(object.id)) return
   selectedId.value = object.id
   if (editingId.value !== object.id) gesture.start(event, object, mode)
 }
@@ -49,6 +76,7 @@ function onAdd(template: ObjectTemplate) {
 }
 
 function onEdit(object: BoardObject) {
+  if (selectedBy(object.id)) return
   selectedId.value = object.id
   if ('text' in object) editingId.value = object.id
 }
@@ -62,7 +90,15 @@ function onEdit(object: BoardObject) {
     </Button>
   </div>
   <div v-else>
-    <InfiniteCanvas v-model:scale="scale" v-model:offset="offset" @pointerdown="selectedId = null">
+    <!-- Panning or zooming yourself ends following. -->
+    <InfiniteCanvas
+      v-model:scale="scale"
+      v-model:offset="offset"
+      @pointerdown="selectedId = null; followingId = null"
+      @wheel="followingId = null"
+      @pointermove="onPointerMove"
+      @pointerleave="share({ cursor: null })"
+    >
       <component
         :is="VARIANTS[object.type]"
         v-for="object in objects"
@@ -76,7 +112,9 @@ function onEdit(object: BoardObject) {
         @text="(text: string) => updateText(object.id, text)"
         @resize="(rect: Rect) => resizeObject(object.id, rect)"
       />
+      <PeerOverlay :objects="objects" :scale="scale" />
     </InfiniteCanvas>
+    <PeerBar />
     <ObjectContextBar
       v-if="selectedObject"
       :object="selectedObject"

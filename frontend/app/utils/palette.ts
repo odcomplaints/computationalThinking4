@@ -21,3 +21,12 @@ export const COLOR_PALETTES: Partial<Record<string, Record<string, string>>> = {
 }
 
 export const FONT_SIZES = { S: 14, M: 18, L: 24, XL: 32 } as const
+
+// Every peer gets a color for cursor, selection frame and avatar ring, the same in every browser.
+const PEER_COLORS = ['#e11d48', '#2563eb', '#16a34a', '#d97706', '#9333ea', '#0891b2']
+
+export function peerColor(peerId: string) {
+  let hash = 0
+  for (const char of peerId) hash = (hash * 31 + char.charCodeAt(0)) >>> 0
+  return PEER_COLORS[hash % PEER_COLORS.length]!
+}
