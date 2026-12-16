@@ -3,18 +3,21 @@ import type { Component } from 'vue'
 import type { BoardObject, GestureMode, ObjectTemplate, Rect } from '~/types/canvas-object'
 import type { Viewport } from '~/types/live'
 import { House as HouseIcon } from '@lucide/vue'
-import { CircleShape, PlainText, StickyNote } from '#components'
+import { CircleShape, PlainText, StickyNote, TicketCard } from '#components'
 
 // Which component renders which variant of canvas object.
 const VARIANTS: Record<BoardObject['type'], Component> = {
   'sticky-note': StickyNote,
   'text': PlainText,
   'circle': CircleShape,
+  'ticket': TicketCard,
 }
 
 const { objects, load, close, addObject, resizeObject, updateText, updateStyle } = useBoard()
 const { peers, followingId, sendCursor, hideCursor, sendViewport, sendSelection, follow } = usePresence()
 const board = await useBoards().getBoard(useRoute().params.id as string)
+// Members and their roles, for the buttons on ideas and tickets (useRole).
+useRole().board.value = board ?? null
 if (board) await load(board.id)
 onBeforeUnmount(close)
 
@@ -88,6 +91,18 @@ watch(followedViewport, (viewport) => {
   offset.value = { x: window.innerWidth / 2 - viewport.x * viewport.scale, y: window.innerHeight / 2 - viewport.y * viewport.scale }
 })
 
+// From the ticket list: move the canvas so the ticket sits in the middle, and select it.
+function onFocus(id: string) {
+  const object = objects.value.find(candidate => candidate.id === id)
+  if (!object) return
+  follow(null)
+  offset.value = {
+    x: window.innerWidth / 2 - (object.x + object.width / 2) * scale.value,
+    y: window.innerHeight / 2 - (object.y + object.height / 2) * scale.value,
+  }
+  selectedId.value = id
+}
+
 function onEdit(object: BoardObject) {
   if (lockedIds.value.has(object.id)) return
   selectedId.value = object.id
@@ -128,6 +143,8 @@ function onEdit(object: BoardObject) {
     />
     <ObjectToolbar @add="onAdd" />
     <PresenceBar />
+    <TicketPanel @focus="onFocus" />
+    <NoticeToast />
     <NuxtLink
       to="/"
       aria-label="Back to all boards"

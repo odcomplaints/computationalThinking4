@@ -1,4 +1,4 @@
-import type { LiveMessage, ObjectCommand, PresenceCommand } from '~/types/live'
+import type { LiveMessage, ObjectCommand, PresenceCommand, TicketCommand } from '~/types/live'
 
 // The open connection to the current board. Only this file knows the WebSocket.
 let socket: WebSocket | null = null
@@ -26,7 +26,7 @@ export function useLive() {
   }
 
   // Unlike a request, there is no answer: the command is sent and that is it.
-  function send(command: ObjectCommand | PresenceCommand) {
+  function send(command: ObjectCommand | PresenceCommand | TicketCommand) {
     if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(command))
   }
 

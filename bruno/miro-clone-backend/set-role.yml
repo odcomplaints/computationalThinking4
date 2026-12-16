@@ -1,0 +1,24 @@
+info:
+  name: Set member role
+  type: http
+  seq: 11
+
+http:
+  method: PATCH
+  url: http://localhost:3001/boards/:id/members/:userId
+  params:
+    - name: id
+      value: board-from-bruno
+      type: path
+    - name: userId
+      value: 00000000-0000-0000-0000-000000000000
+      type: path
+  headers:
+    - name: Content-Type
+      value: application/json
+  body:
+    type: json
+    data: |-
+      {
+        "role": "lead"
+      }

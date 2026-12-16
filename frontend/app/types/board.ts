@@ -5,12 +5,18 @@ export interface Member {
   avatarUrl?: string
 }
 
+// The role is per board: a lead turns ideas into tickets and manages the board, a member contributes.
+export type Role = 'lead' | 'member'
+export interface BoardMember extends Member {
+  role: Role
+}
+
 // A board holds objects; every object belongs to exactly one board.
 export interface Board {
   id: string
   name: string
   createdAt: string
-  members: Member[]
+  members: readonly BoardMember[]
   // Only in the overview: who has the board open right now.
-  live?: Member[]
+  live?: readonly Member[]
 }

@@ -1,7 +1,10 @@
 import type { Context } from 'hono'
 import type { WSContext, WSEvents } from 'hono/ws'
+import { handleTicketCommand, isTicketCommand, type TicketCommand } from './live-tickets.js'
 import type { Env } from './middleware.js'
-import { type BoardObject, deleteObject, insertObject, type Member, updateObject } from './storage.js'
+import { type Actor, canCreateOrDelete } from './rules.js'
+import { type BoardObject, deleteObject, insertObject, type Member, type Role, updateObject } from './storage.js'
+import { getObject } from './storage-tickets.js'
 
 // What travels over the WebSocket. Every change is a small command, not the whole board.
 // create, update and delete are stored; cursor, viewport and select only exist while someone is there.
@@ -15,11 +18,12 @@ type Command =
   | { type: 'cursor-hide' }
   | ({ type: 'viewport' } & Viewport)
   | { type: 'select'; id: string | null }
+  | TicketCommand
 
 // One room per board: everyone who has the board open right now.
 // Every browser window is its own connection, with its own id.
 // The server remembers the last viewport and selection, so whoever joins later sees them right away.
-type Connection = { id: string; user: Member; viewport?: Viewport; selectedId?: string | null }
+type Connection = { id: string; user: Member; role: Role; viewport?: Viewport; selectedId?: string | null }
 const rooms = new Map<string, Map<WSContext, Connection>>()
 
 // What the others get to know about a connection.
@@ -48,6 +52,16 @@ function broadcast(boardId: string, sender: WSContext, message: object) {
   }
 }
 
+// Sends to everyone in the room, the sender included: for changes only the server may decide on.
+function broadcastAll(boardId: string, message: object) {
+  for (const socket of rooms.get(boardId)?.keys() ?? []) socket.send(JSON.stringify(message))
+}
+
+// The rules said no. Only the sender hears about it; their window loads the board again.
+function reject(socket: WSContext, id: string, reason: string) {
+  socket.send(JSON.stringify({ type: 'rejected', id, reason }))
+}
+
 // A WebSocket message has no response, so nobody would hear about a failed save. We log it at least.
 function logError(error: unknown) {
   console.error('Saving failed:', error)
@@ -64,22 +78,42 @@ function scheduleSave(boardId: string, id: string, changes: Record<string, unkno
   pendingSaves.set(id, { changes: merged, timer })
 }
 
+// A new object never brings stickers or an assignee along (e.g. a copy of a ticket); those only come through their own commands.
+function sanitize({ stickers, assigneeId, status, ...object }: BoardObject): BoardObject {
+  return object.type === 'ticket' ? { ...object, status: 'open' } : object
+}
+
+// Ideas can be deleted right away. Whether the object is a ticket only the database knows, so non-leads wait for it.
+async function remove(boardId: string, socket: WSContext, actor: Actor, id: string) {
+  if (actor.role !== 'lead') {
+    const object = await getObject(boardId, id)
+    const reason = object && canCreateOrDelete(actor, object)
+    if (reason) return reject(socket, id, reason)
+  }
+  clearTimeout(pendingSaves.get(id)?.timer)
+  pendingSaves.delete(id)
+  broadcast(boardId, socket, { type: 'delete', id })
+  await deleteObject(boardId, id)
+}
+
 function handle(boardId: string, socket: WSContext, connection: Connection, command: Command) {
+  const actor = { id: connection.user.id, role: connection.role }
+  if (isTicketCommand(command)) {
+    handleTicketCommand(boardId, actor, command, message => broadcastAll(boardId, message), (id, reason) => reject(socket, id, reason))
+  }
   if (command.type === 'create' && typeof command.object?.id === 'string') {
-    broadcast(boardId, socket, command)
-    insertObject(boardId, command.object).catch(logError)
+    const object = sanitize(command.object)
+    const reason = canCreateOrDelete(actor, { type: String(object.type) })
+    if (reason) return reject(socket, object.id, reason)
+    broadcast(boardId, socket, { type: 'create', object })
+    insertObject(boardId, object).catch(logError)
   }
   if (command.type === 'update' && typeof command.id === 'string') {
     const changes = Object.fromEntries(Object.entries(command.changes ?? {}).filter(([key]) => EDITABLE.includes(key)))
     broadcast(boardId, socket, { type: 'update', id: command.id, changes })
     scheduleSave(boardId, command.id, changes)
   }
-  if (command.type === 'delete' && typeof command.id === 'string') {
-    clearTimeout(pendingSaves.get(command.id)?.timer)
-    pendingSaves.delete(command.id)
-    broadcast(boardId, socket, command)
-    deleteObject(boardId, command.id).catch(logError)
-  }
+  if (command.type === 'delete' && typeof command.id === 'string') remove(boardId, socket, actor, command.id).catch(logError)
   // Not stored at all: the others only need to know where the pointer is right now.
   if (command.type === 'cursor') {
     broadcast(boardId, socket, { type: 'cursor', connectionId: connection.id, x: command.x, y: command.y })
@@ -100,7 +134,7 @@ function handle(boardId: string, socket: WSContext, connection: Connection, comm
 // because opening a WebSocket starts as a normal HTTP request (the handshake).
 export function liveConnection(c: Context<Env>): WSEvents {
   const boardId = c.req.param('id')!
-  const connection: Connection = { id: crypto.randomUUID(), user: c.get('user') }
+  const connection: Connection = { id: crypto.randomUUID(), user: c.get('user'), role: c.get('role') }
   return {
     // The newcomer learns who is already there; everyone else learns about the newcomer.
     onOpen(_event, socket) {

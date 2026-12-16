@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Board, Member } from '~/types/board'
-import { Pencil as PencilIcon, Plus as PlusIcon, Trash2 as TrashIcon, UserPlus as UserPlusIcon } from '@lucide/vue'
+import { ListTodo as ListIcon, Pencil as PencilIcon, Plus as PlusIcon, Trash2 as TrashIcon, UserPlus as UserPlusIcon } from '@lucide/vue'
 
 // Overview of the boards of whoever is logged in: open, create, rename, share and delete them.
 const { user, load: loadUser } = useAuth()
@@ -14,6 +14,11 @@ const POLL_INTERVAL = 10_000
 if (user.value) {
   const timer = setInterval(load, POLL_INTERVAL)
   onBeforeUnmount(() => clearInterval(timer))
+}
+
+// Only leads may share, rename or delete a board. The backend checks it too (requireLead).
+function isLead(board: Board) {
+  return board.members.some(member => member.id === user.value?.id && member.role === 'lead')
 }
 
 function isLive(live: readonly Member[] | undefined, memberId: string) {
@@ -62,6 +67,12 @@ function onRemove(board: Board) {
       </h1>
       <div class="flex items-center gap-4">
         <AuthStatus />
+        <Button v-if="user" as-child variant="outline">
+          <NuxtLink to="/tasks">
+            <ListIcon />
+            Meine Aufgaben
+          </NuxtLink>
+        </Button>
         <Button v-if="user" @click="onAdd">
           <PlusIcon />
           Neues Board
@@ -86,6 +97,7 @@ function onRemove(board: Board) {
         >
           <NuxtLink :to="`/boards/${board.id}`" class="flex items-center gap-4 py-4 pl-5 pr-32">
             <span class="truncate font-medium">{{ board.name }}</span>
+            <span v-if="isLead(board)" class="shrink-0 rounded-full bg-neutral-100 px-2 py-0.5 text-xs">Lead</span>
             <span class="shrink-0 text-sm text-muted-foreground">{{ new Date(board.createdAt).toLocaleDateString('de-DE') }}</span>
             <span class="ml-auto flex shrink-0 -space-x-2">
               <template v-for="member in board.members" :key="member.id">
@@ -94,7 +106,7 @@ function onRemove(board: Board) {
               </template>
             </span>
           </NuxtLink>
-          <div class="absolute right-3 top-1/2 flex -translate-y-1/2 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+          <div v-if="isLead(board)" class="absolute right-3 top-1/2 flex -translate-y-1/2 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
             <Button variant="ghost" size="icon-sm" aria-label="Add member" @click="onShare(board)">
               <UserPlusIcon />
             </Button>

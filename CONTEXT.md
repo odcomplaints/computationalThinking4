@@ -2,7 +2,7 @@
 
 ## Project
 
-A collaborative whiteboard platform (similar to Miro). Users can create, edit and arrange sticky notes on a shared board and collaborate with others in real time.
+A collaborative idea pool for design teams, built on a whiteboard (similar to Miro). Members collect ideas as sticky notes, vote on them with stickers, a lead turns the best ones into tickets, and anyone can pick a ticket and work on it, all in real time.
 
 The software is built up step by step. Each step introduces a clearly named architectural pattern, so the structure of the code stays easy to follow.
 

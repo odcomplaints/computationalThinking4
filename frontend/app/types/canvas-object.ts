@@ -17,10 +17,28 @@ export interface TextObject extends CanvasObject {
   bold: boolean
 }
 
+// A vote on an idea or ticket: who stuck which emoji. Stored in its own table.
+export interface Sticker {
+  userId: string
+  emoji: string
+}
+
 // Variants: extend TextObject with their own type and, if they have one, a color.
+// A sticky note is an idea in the pool: everyone can add one and vote on it with stickers.
 export interface StickyNoteObject extends TextObject {
   type: 'sticky-note'
   color: StickyNoteColor
+  stickers?: readonly Sticker[]
+}
+
+// A ticket is an idea a lead promoted to a task. Same id and position as the idea it came from.
+// status and assigneeId only change through their own commands, which the server decides on.
+export type TicketStatus = 'open' | 'doing' | 'done'
+export interface TicketObject extends TextObject {
+  type: 'ticket'
+  status: TicketStatus
+  assigneeId?: string | null
+  stickers?: readonly Sticker[]
 }
 
 export interface PlainTextObject extends TextObject {
@@ -33,7 +51,7 @@ export interface CircleObject extends CanvasObject {
   color: CircleColor
 }
 
-export type BoardObject = StickyNoteObject | PlainTextObject | CircleObject
+export type BoardObject = StickyNoteObject | PlainTextObject | CircleObject | TicketObject
 
 // What the toolbar picks: the variant and, if it has one, its color.
 export type ObjectTemplate =
